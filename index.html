@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>Földrengés Szimuláció Ablaktöréssel és Összedőléssel</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f0f0;
+            overflow: hidden; 
+            --intensity: 1; 
+        }
+
+        /* Vezérlőpanel stílusa - VÁLTOZATLAN */
+        #controls {
+            position: fixed;
+            top: 20px;
+            padding: 15px;
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            z-index: 100;
+        }
+
+        #message {
+            margin-bottom: 10px; 
+            font-size: 1.2em;
+            color: #333;
+            font-weight: bold;
+        }
+
+        #startButton {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #ff4500;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            transition: background-color 0.3s;
+            margin-top: 10px;
+        }
+
+        #startButton:hover {
+            background-color: #cc3700;
+        }
+
+        #intensityLabel {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        #intensityRange {
+            width: 100%;
+            margin-bottom: 10px;
+        }
+
+        /* TARTALOM ÉS REMEGÉS - VÁLTOZATLAN */
+        #content {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative; 
+            transition: transform 0.1s ease-out; 
+        }
+
+        /* EPICENTRUM ÉS HULLÁMOK - VÁLTOZATLAN */
+        #epicenter {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100px; 
+            height: 100px; 
+            background-color: #ff4500; 
+            border-radius: 50%; 
+            border: 3px solid #cc3700;
+            box-shadow: 0 0 10px rgba(255, 69, 0, 0.8), 0 0 20px rgba(255, 69, 0, 0.5);
+            z-index: 20; 
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #epicenter::after {
+            content: "EPICENTRUM";
+            position: relative; 
+            font-size: 1em;
+            color: white; 
+            font-weight: bold;
+            text-align: center;
+            line-height: 1.2;
+        }
+
+        @keyframes shake {
+            /* ... remegés animáció változatlan ... */
+             0% { transform: translate(calc(1px * var(--intensity)), calc(1px * var(--intensity))) rotate(0deg); }
+            10% { transform: translate(calc(-1px * var(--intensity)), calc(-2px * var(--intensity))) rotate(calc(-1deg * var(--intensity) * 0.1)); }
+            20% { transform: translate(calc(-3px * var(--intensity)), 0px) rotate(calc(1deg * var(--intensity) * 0.1)); }
+            30% { transform: translate(calc(3px * var(--intensity)), calc(2px * var(--intensity))) rotate(0deg); }
+            40% { transform: translate(calc(1px * var(--intensity)), calc(-1px * var(--intensity))) rotate(calc(1deg * var(--intensity) * 0.1)); }
+            50% { transform: translate(calc(-1px * var(--intensity)), calc(2px * var(--intensity))) rotate(calc(-1deg * var(--intensity) * 0.1)); }
+            60% { transform: translate(calc(-3px * var(--intensity)), calc(1px * var(--intensity))) rotate(0deg); }
+            70% { transform: translate(calc(3px * var(--intensity)), calc(1px * var(--intensity))) rotate(calc(-1deg * var(--intensity) * 0.1)); }
+            80% { transform: translate(calc(-1px * var(--intensity)), calc(-1px * var(--intensity))) rotate(calc(1deg * var(--intensity) * 0.1)); }
+            90% { transform: translate(calc(1px * var(--intensity)), calc(2px * var(--intensity))) rotate(0deg); }
+            100% { transform: translate(calc(1px * var(--intensity)), calc(-2px * var(--intensity))) rotate(calc(-1deg * var(--intensity) * 0.1)); }
+        }
+
+        .earthquake-active #content {
+            animation: shake 0.1s cubic-bezier(.36,.07,.19,.97) both infinite;
+        }
+
+
+        /* HÁZ ÉS FA ALAP STÍLUSAI - VÁLTOZATLAN */
+        #landscape {
+            position: absolute; 
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            display: flex;
+            justify-content: space-between; 
+            align-items: flex-end; 
+            padding: 0 10%; 
+            padding-bottom: 50px; 
+            z-index: 10; 
+            pointer-events: none; 
+        }
+
+        .object-item {
+            position: relative; 
+            bottom: 50px; 
+            transform-origin: bottom center; 
+            transition: all 0.3s ease-out; 
+            pointer-events: auto; 
+        }
+
+        .building {
+            width: 140px; 
+            height: 180px; 
+            position: relative; 
+            z-index: 11;
+            transition: all 0.3s ease-out; 
+        }
+        
+        .house-body { 
+            width: 100%;
+            height: 100%;
+            background-color: #d8d8d8; 
+            border: 2px solid #a0a0a0;
+            border-radius: 3px;
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            box-shadow: 3px 3px 5px rgba(0,0,0,0.1);
+            overflow: hidden; 
+            transition: inherit; 
+        }
+
+        .roof { 
+            position: absolute;
+            top: -60px; 
+            left: -10px; 
+            width: 160px; 
+            height: 0;
+            border-left: 80px solid transparent; 
+            border-right: 80px solid transparent; 
+            border-bottom: 60px solid #cc4444; 
+            box-sizing: border-box; 
+            z-index: 1; 
+            transition: inherit;
+        }
+
+        .window { 
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background-color: #add8e6; 
+            border: 2px solid #666;
+            box-shadow: inset 0 0 5px rgba(0,0,0,0.2);
+            z-index: 2;
+            transition: all 0.3s ease-out; /* Fontos az ablak effekt miatt */
+        }
+        .window::before { 
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background-color: #666;
+            transform: translateY(-50%);
+        }
+        .window::after { 
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            width: 2px;
+            height: 100%;
+            background-color: #666;
+            transform: translateX(-50%);
+        }
+        .window-top-left { top: 20px; left: 20px; }
+        .window-top-right { top: 20px; right: 20px; }
+        .window-bottom-left { bottom: 80px; left: 20px; } 
+        .window-bottom-right { bottom: 80px; right: 20px; }
+
+        .door { 
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 50px;
+            height: 70px;
+            background-color: #8b4513; 
+            border-top-left-radius: 5px;
+            border-top-right-radius: 5px;
+            border: 2px solid #6a2e0a;
+            z-index: 3;
+            transition: inherit;
+        }
+        .door::before { 
+            content: '';
+            position: absolute;
+            top: 30px;
+            right: 10px;
+            width: 5px;
+            height: 5px;
+            background-color: gold;
+            border-radius: 50%;
+        }
+
+        /* FA STÍLUSOK - VÁLTOZATLAN */
+        .tree {
+            width: 50px; 
+            height: 90px;
+            background-color: #8B4513; 
+            border-radius: 10px / 5px; 
+            z-index: 12;
+            position: relative; 
+            transition: all 0.3s ease-out;
+        }
+        .tree::before { 
+            content: '';
+            position: absolute;
+            bottom: 60px; 
+            left: -25px; 
+            width: 100px; 
+            height: 100px; 
+            background-color: #228B22;
+            border-radius: 50%;
+            box-shadow: inset -5px -5px 5px rgba(0,0,0,0.2);
+            transition: inherit;
+        }
+
+        /* KÁR STÍLUSOK - REPEDÉSEK - VÁLTOZATLAN */
+        .crack {
+            position: absolute;
+            background-color: #444; 
+            opacity: 0;
+            transition: opacity 0.3s ease-out, transform 0.3s ease-out, background-color 0.3s ease-out;
+            z-index: 5; 
+        }
+        .crack-1 { top: 30%; left: 20%; width: 2px; height: 50px; transform: rotate(10deg); }
+        .crack-2 { top: 60%; right: 25%; width: 2px; height: 40px; transform: rotate(-15deg); }
+        .crack-3 { bottom: 10%; left: 40%; width: 2px; height: 30px; transform: rotate(5deg); }
+        .crack-4 { top: 15%; left: 50%; width: 3px; height: 25px; transform: rotate(0deg); } 
+        .crack-5 { top: 45%; left: 5%; width: 2px; height: 30px; transform: rotate(-5deg); } 
+
+
+        .damage-level-1 { /* Enyhe kár - VÁLTOZATLAN */
+            filter: brightness(0.9) saturate(0.8);
+            transform: translateY(-5px) rotate(1deg);
+        }
+        .damage-level-1 .roof { transform: translateY(-2px) rotate(-1deg); }
+        .damage-level-1 .house-body .crack-1 { opacity: 0.5; } 
+
+        .damage-level-2 { /* Közepes kár - VÁLTOZATLAN */
+            filter: brightness(0.7) saturate(0.6);
+            transform: translateY(-10px) rotate(-3deg);
+            opacity: 0.95; 
+        }
+        .damage-level-2 .house-body { background-color: #c0c0c0; border-color: #888; } 
+        .damage-level-2 .roof { 
+             border-bottom-color: #b03a3a; 
+             transform: translateY(-5px) rotate(2deg);
+        }
+        .damage-level-2 .house-body .crack-1 { opacity: 0.8; height: 60px; width: 3px; }
+        .damage-level-2 .house-body .crack-2 { opacity: 0.6; height: 50px; } 
+        .damage-level-2.tree { transform: translateY(-5px) rotate(-2deg); }
+        .damage-level-2.tree::before { background-color: #1e7a1e; transform: translateY(-8px) rotate(-2deg); }
+
+        /* DAMAGE LEVEL 3: Ablaktörés és súlyos repedések */
+        .damage-level-3 { 
+            filter: brightness(0.5) saturate(0.4);
+            transform: translateY(-20px) rotate(6deg);
+            opacity: 0.8;
+        }
+        .damage-level-3 .house-body { 
+            background-color: #a0a0a0;
+            border-color: #666;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5); 
+        }
+        .damage-level-3 .roof {
+            border-bottom-color: #8a2d2d;
+            transform: translateY(-10px) rotate(-5deg);
+        }
+        /* Ablaktörés: eltűnik az üveg, elmozdul a keret */
+        .damage-level-3 .window { 
+            opacity: 0.4; /* Az üveg nagy része eltűnik, a keret marad */
+            transform: rotate(2deg) scale(0.95); 
+            background-color: #444; /* Sötét háttér a kiütött üveg helyén */
+            border-color: #333;
+        }
+        .damage-level-3 .window::before,
+        .damage-level-3 .window::after {
+            background-color: #333; /* Sötét keret is */
+        }
+        /* Repedések - SÚLYOS */
+        .damage-level-3 .house-body .crack-1 { opacity: 1; height: 70px; width: 4px; }
+        .damage-level-3 .house-body .crack-2 { opacity: 0.9; height: 60px; width: 3px; }
+        .damage-level-3 .house-body .crack-3 { opacity: 0.7; height: 50px; width: 2px; } 
+        .damage-level-3 .house-body .crack-4 { opacity: 0.5; height: 40px; width: 2px; transform: rotate(-5deg); } 
+        .damage-level-3 .house-body .crack-5 { opacity: 0.4; height: 35px; width: 2px; }
+
+        .damage-level-3.tree { transform: translateY(-15px) rotate(8deg); filter: saturate(0.5); }
+        .damage-level-3.tree::before { background-color: #125712; transform: translateY(-15px) rotate(5deg); }
+
+
+        /* DAMAGE LEVEL 4: Ház összedőlése */
+        .damage-level-4 { 
+            filter: brightness(0.2) saturate(0.1) grayscale(0.8);
+            transform: translateY(80px) rotate(-30deg) scale(0.6); /* Ereszkedés és erős dőlés */
+            opacity: 0.3; /* Elhomályosul, ahogy összedől */
+        }
+        .damage-level-4 .house-body {
+            background-color: #606060;
+            border-color: #333;
+            transform: scaleY(0.5) scaleX(1.1) translateY(80px); /* Összenyomódás és elcsúszás a talajon */
+            height: 100%; /* Ez tartja a repedéseket */
+        }
+        .damage-level-4 .roof {
+            border-bottom-color: #501515;
+            transform: translateY(-100px) rotate(25deg); /* Tető leesik, elfordul */
+            opacity: 0.2;
+        }
+        /* Ablakok szétszóródnak */
+        .damage-level-4 .window { 
+            opacity: 0; 
+            transform: rotate(45deg) scale(0.5); 
+            transition: all 0.1s ease-out;
+        }
+        /* Ajtó kiesik */
+        .damage-level-4 .door { 
+            transform: translateX(-50%) translateY(30px) rotate(-15deg);
+            opacity: 0.3; 
+        }
+
+        /* Repedések maximális méretben */
+        .damage-level-4 .house-body .crack-1,
+        .damage-level-4 .house-body .crack-2,
+        .damage-level-4 .house-body .crack-3,
+        .damage-level-4 .house-body .crack-4,
+        .damage-level-4 .house-body .crack-5 {
+            opacity: 1; 
+            background-color: #000; 
+            transform: scale(1.1); 
+        }
+        .damage-level-4 .house-body .crack-1 { height: 90px; width: 5px; }
+        .damage-level-4 .house-body .crack-2 { height: 80px; width: 4px; }
+        .damage-level-4 .house-body .crack-3 { height: 70px; width: 3px; }
+        .damage-level-4 .house-body .crack-4 { height: 60px; width: 3px; transform: rotate(0deg); }
+        .damage-level-4 .house-body .crack-5 { height: 55px; width: 3px; transform: rotate(-8deg); }
+
+        /* Fa teljesen kidől */
+        .damage-level-4.tree::before {
+            background-color: #0d3b0d;
+            transform: translateY(-30px) rotate(-10deg) scale(0.7);
+            opacity: 0.4;
+        }
+        .damage-level-4.tree {
+            transform: translateY(30px) rotate(60deg) scaleX(0.9); /* Erősebben dől */
+            filter: saturate(0.1) grayscale(1); 
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="controls">
+        <p id="message">Kattints a gombra a szimuláció indításához.</p>
+        <label for="intensityRange" id="intensityLabel">Erősség (1-10): <span id="intensityValue">1</span></label>
+        <input type="range" id="intensityRange" min="1" max="10" value="1">
+        <button id="startButton">Indíts Földrengést! 💥</button>
+    </div>
+    
+    <div id="content">
+        <div id="epicenter"></div>
+        
+        <div class="wave" style="--wave-scale: 5;"></div>
+        <div class="wave" style="--wave-scale: 5;"></div>
+        <div class="wave" style="--wave-scale: 5;"></div>
+        <div class="wave" style="--wave-scale: 5;"></div>
+        
+        <div id="landscape">
+            <div class="building object-item">
+                <div class="roof"></div>
+                <div class="house-body">
+                    <div class="window window-top-left"></div>
+                    <div class="window window-top-right"></div>
+                    <div class="window window-bottom-left"></div>
+                    <div class="window window-bottom-right"></div>
+                    <div class="door"></div>
+                    
+<div class="crack crack-1"></div>
+                    <div class="crack crack-2"></div>
+                    <div class="crack crack-3"></div>
+                    <div class="crack crack-4"></div>
+                    <div class="crack crack-5"></div>
+                </div>
+            </div>
+            <div class="tree object-item"></div>
+        </div>
+        
+        <p style="margin-top: 100px; color: #555; font-size: 1.5em; position: absolute; top: 60%; left: 50%; transform: translateX(-50%);">Figyeld a károsodást!</p>
+
+    </div>
+
+    <script>
+        const startButton = document.getElementById('startButton');
+        const body = document.body;
+        const message = document.getElementById('message');
+        const intensityRange = document.getElementById('intensityRange');
+        const intensityValueDisplay = document.getElementById('intensityValue');
+        const waves = document.querySelectorAll('.wave'); 
+        const objects = document.querySelectorAll('.object-item'); 
+        let isQuaking = false;
+
+        const damageLevels = ['damage-none', 'damage-level-1', 'damage-level-2', 'damage-level-3', 'damage-level-4'];
+
+        let currentIntensity = intensityRange.value;
+        body.style.setProperty('--intensity', currentIntensity);
+        intensityValueDisplay.textContent = currentIntensity;
+
+        function updateDamage(intensity) {
+            objects.forEach(obj => {
+                damageLevels.forEach(level => obj.classList.remove(level));
+
+                let damageLevelIndex = 0; 
+                
+                // 1-2: Enyhe (none)
+                // 3-4: Közepes (level 2)
+                // 5-7: Súlyos (level 3) - Ablakok kitörése
+                // 8-10: Végzetes (level 4) - Ház összedőlése
+                if (intensity >= 3 && intensity <= 4) { 
+                    damageLevelIndex = 2;
+                } else if (intensity >= 5 && intensity <= 7) { 
+                    damageLevelIndex = 3;
+                } else if (intensity >= 8) { 
+                    damageLevelIndex = 4;
+                } else if (intensity >= 2) {
+                    damageLevelIndex = 1;
+                }
+
+
+                obj.classList.add(damageLevels[damageLevelIndex]);
+            });
+        }
+
+        intensityRange.addEventListener('input', (event) => {
+            currentIntensity = event.target.value;
+            intensityValueDisplay.textContent = currentIntensity;
+            
+            body.style.setProperty('--intensity', currentIntensity);
+            
+            if (isQuaking) {
+                 message.textContent = `Földrengés folyamatban! (Erősség: ${currentIntensity})`;
+                 updateDamage(parseInt(currentIntensity)); 
+            }
+        });
+
+        startButton.addEventListener('click', () => {
+            if (!isQuaking) {
+                body.classList.add('earthquake-active'); 
+                waves.forEach(wave => wave.style.display = 'block'); 
+                message.textContent = `Földrengés folyamatban! (Erősség: ${currentIntensity})`;
+                startButton.textContent = 'Földrengés Leállítása ✋';
+                isQuaking = true;
+                updateDamage(parseInt(currentIntensity)); 
+            } else {
+                stopQuake();
+            }
+        });
+
+        function stopQuake() {
+            body.classList.remove('earthquake-active'); 
+            waves.forEach(wave => wave.style.display = 'none'); 
+            message.textContent = 'A földrengés megszűnt.';
+            startButton.textContent = 'Indíts Földrengést! 💥';
+            isQuaking = false;
+            updateDamage(1); 
+        }
+
+        stopQuake(); 
+    </script>
+
+</body>
+</html>
